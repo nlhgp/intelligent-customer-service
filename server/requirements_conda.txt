@@ -1,0 +1,35 @@
+# AI客服后端依赖（基于conda base环境）
+# 已有的包：python-dotenv, beautifulsoup4, pandas, numpy, requests
+
+# 需要安装的包
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# Database
+pymysql==1.1.0
+cryptography==41.0.7
+chromadb==0.4.18
+
+# AI/ML
+langchain==0.1.0
+langchain-community==0.0.10
+langchain-openai==0.0.2
+openai==1.5.0
+
+# Utilities
+aiofiles==23.2.1
+httpx==0.25.2
+
+# Document Processing
+pypdf==3.17.1
+python-docx==1.1.0
+
+# Text Processing
+jieba==0.42.1
+rank-bm25==0.2.2
+sentence-transformers==2.2.2
+
+# Monitoring
+loguru==0.7.2

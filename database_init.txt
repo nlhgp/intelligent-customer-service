@@ -1,0 +1,341 @@
+-- ============================================
+-- AI客服系统数据库初始化脚本
+-- 适用于：预制菜企业、物流企业、家电企业、机械制造企业
+-- 功能：RAG知识库 + Agent智能客服
+-- ============================================
+
+-- 创建数据库
+CREATE DATABASE IF NOT EXISTS ai_customer_service DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+USE ai_customer_service;
+
+-- ============================================
+-- 1. 用户表
+-- ============================================
+CREATE TABLE IF NOT EXISTS users (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '用户ID',
+    username VARCHAR(50) NOT NULL UNIQUE COMMENT '用户名',
+    password VARCHAR(255) NOT NULL COMMENT '密码(加密)',
+    nickname VARCHAR(50) COMMENT '昵称',
+    avatar VARCHAR(255) COMMENT '头像路径',
+    phone VARCHAR(20) COMMENT '手机号',
+    email VARCHAR(100) COMMENT '邮箱',
+    user_type ENUM('customer', 'admin', 'agent') DEFAULT 'customer' COMMENT '用户类型',
+    status ENUM('active', 'inactive', 'banned') DEFAULT 'active' COMMENT '状态',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_username (username),
+    INDEX idx_phone (phone),
+    INDEX idx_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
+
+-- ============================================
+-- 2. 知识库表 (RAG系统核心)
+-- ============================================
+CREATE TABLE IF NOT EXISTS knowledge_base (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '知识ID',
+    category VARCHAR(50) NOT NULL COMMENT '知识分类(产品/服务/售后/政策)',
+    title VARCHAR(200) NOT NULL COMMENT '知识标题',
+    content TEXT NOT NULL COMMENT '知识内容',
+    keywords VARCHAR(500) COMMENT '关键词(逗号分隔)',
+    industry VARCHAR(50) COMMENT '适用行业',
+    priority INT DEFAULT 0 COMMENT '优先级(越高越优先)',
+    view_count INT DEFAULT 0 COMMENT '浏览次数',
+    like_count INT DEFAULT 0 COMMENT '点赞次数',
+    status ENUM('active', 'inactive', 'archived') DEFAULT 'active' COMMENT '状态',
+    created_by INT COMMENT '创建者ID',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_category (category),
+    INDEX idx_industry (industry),
+    INDEX idx_keywords (keywords(255)),
+    FULLTEXT INDEX ft_title_content (title, content)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='知识库表';
+
+-- ============================================
+-- 3. 产品表
+-- ============================================
+CREATE TABLE IF NOT EXISTS products (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '产品ID',
+    product_code VARCHAR(50) NOT NULL UNIQUE COMMENT '产品编号',
+    name VARCHAR(200) NOT NULL COMMENT '产品名称',
+    category VARCHAR(50) NOT NULL COMMENT '产品分类',
+    description TEXT COMMENT '产品描述',
+    price DECIMAL(10, 2) COMMENT '价格',
+    stock_quantity INT DEFAULT 0 COMMENT '库存数量',
+    specifications TEXT COMMENT '规格参数(JSON格式)',
+    images TEXT COMMENT '产品图片(逗号分隔)',
+    status ENUM('active', 'inactive', 'out_of_stock') DEFAULT 'active' COMMENT '状态',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_product_code (product_code),
+    INDEX idx_category (category),
+    INDEX idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='产品表';
+
+-- ============================================
+-- 4. 订单表
+-- ============================================
+CREATE TABLE IF NOT EXISTS orders (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '订单ID',
+    order_no VARCHAR(50) NOT NULL UNIQUE COMMENT '订单编号',
+    user_id INT NOT NULL COMMENT '用户ID',
+    product_id INT COMMENT '产品ID',
+    product_name VARCHAR(200) COMMENT '产品名称',
+    quantity INT DEFAULT 1 COMMENT '数量',
+    unit_price DECIMAL(10, 2) COMMENT '单价',
+    total_amount DECIMAL(10, 2) COMMENT '总金额',
+    order_status ENUM('pending', 'paid', 'shipped', 'delivered', 'cancelled', 'refunded') DEFAULT 'pending' COMMENT '订单状态',
+    payment_status ENUM('unpaid', 'paid', 'refunded') DEFAULT 'unpaid' COMMENT '支付状态',
+    shipping_address TEXT COMMENT '收货地址',
+    shipping_phone VARCHAR(20) COMMENT '收货电话',
+    shipping_name VARCHAR(50) COMMENT '收货人',
+    tracking_number VARCHAR(100) COMMENT '物流单号',
+    order_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '下单时间',
+    payment_time TIMESTAMP NULL COMMENT '支付时间',
+    shipping_time TIMESTAMP NULL COMMENT '发货时间',
+    delivery_time TIMESTAMP NULL COMMENT '送达时间',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL,
+    INDEX idx_order_no (order_no),
+    INDEX idx_user_id (user_id),
+    INDEX idx_order_status (order_status),
+    INDEX idx_payment_status (payment_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='订单表';
+
+-- ============================================
+-- 5. 对话历史表
+-- ============================================
+CREATE TABLE IF NOT EXISTS chat_history (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '对话ID',
+    session_id VARCHAR(100) NOT NULL COMMENT '会话ID',
+    user_id INT NOT NULL COMMENT '用户ID',
+    message_type ENUM('user', 'assistant', 'system') NOT NULL COMMENT '消息类型',
+    message_content TEXT NOT NULL COMMENT '消息内容',
+    intent_type VARCHAR(50) COMMENT '意图类型(订单查询/产品推荐/售后/一般咨询)',
+    confidence DECIMAL(3, 2) COMMENT '意图识别置信度',
+    tool_calls TEXT COMMENT '工具调用记录(JSON格式)',
+    knowledge_used TEXT COMMENT '使用的知识库知识(JSON格式)',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_session_id (session_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对话历史表';
+
+-- ============================================
+-- 6. 售后工单表
+-- ============================================
+CREATE TABLE IF NOT EXISTS support_tickets (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '工单ID',
+    ticket_no VARCHAR(50) NOT NULL UNIQUE COMMENT '工单编号',
+    user_id INT NOT NULL COMMENT '用户ID',
+    order_id INT COMMENT '关联订单ID',
+    ticket_type ENUM('refund', 'exchange', 'complaint', 'consultation', 'other') NOT NULL COMMENT '工单类型',
+    title VARCHAR(200) NOT NULL COMMENT '工单标题',
+    description TEXT NOT NULL COMMENT '问题描述',
+    images TEXT COMMENT '相关图片(逗号分隔)',
+    priority ENUM('low', 'medium', 'high', 'urgent') DEFAULT 'medium' COMMENT '优先级',
+    status ENUM('open', 'processing', 'resolved', 'closed', 'reopened') DEFAULT 'open' COMMENT '状态',
+    assigned_to INT COMMENT '处理人ID',
+    resolution TEXT COMMENT '解决方案',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    resolved_at TIMESTAMP NULL COMMENT '解决时间',
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL,
+    FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_ticket_no (ticket_no),
+    INDEX idx_user_id (user_id),
+    INDEX idx_status (status),
+    INDEX idx_ticket_type (ticket_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='售后工单表';
+
+-- ============================================
+-- 7. Agent工具日志表
+-- ============================================
+CREATE TABLE IF NOT EXISTS agent_tool_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '日志ID',
+    session_id VARCHAR(100) NOT NULL COMMENT '会话ID',
+    tool_name VARCHAR(100) NOT NULL COMMENT '工具名称',
+    tool_type VARCHAR(50) NOT NULL COMMENT '工具类型(查询/推荐/创建/更新)',
+    input_params TEXT COMMENT '输入参数(JSON格式)',
+    output_result TEXT COMMENT '输出结果(JSON格式)',
+    execution_time INT COMMENT '执行时间(毫秒)',
+    success BOOLEAN DEFAULT TRUE COMMENT '是否成功',
+    error_message TEXT COMMENT '错误信息',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    INDEX idx_session_id (session_id),
+    INDEX idx_tool_name (tool_name),
+    INDEX idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent工具日志表';
+
+-- ============================================
+-- 8. 系统配置表
+-- ============================================
+CREATE TABLE IF NOT EXISTS system_config (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '配置ID',
+    config_key VARCHAR(100) NOT NULL UNIQUE COMMENT '配置键',
+    config_value TEXT COMMENT '配置值',
+    description VARCHAR(200) COMMENT '描述',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_config_key (config_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统配置表';
+
+-- ============================================
+-- 初始化基础数据
+-- ============================================
+
+-- 插入默认管理员用户
+INSERT INTO users (username, password, nickname, user_type, status) VALUES
+('admin', 'admin123_hash', '系统管理员', 'admin', 'active'),
+('agent', 'agent123_hash', '客服助手', 'agent', 'active');
+
+-- 插入系统配置
+INSERT INTO system_config (config_key, config_value, description) VALUES
+('api_rate_limit', '100', 'API每分钟请求限制'),
+('knowledge_retrieval_top_k', '5', '知识库检索返回数量'),
+('agent_max_turns', '10', 'Agent最大对话轮数'),
+('auto_reply_enabled', 'true', '是否启用自动回复'),
+('business_hours', '09:00-18:00', '营业时间');
+
+-- 插入示例知识库数据
+INSERT INTO knowledge_base (category, title, content, keywords, industry, priority, created_by) VALUES
+('产品', '产品退货政策', '本产品支持7天无理由退货。退货条件：1)产品包装完整 2)不影响二次销售 3)有购买凭证。退货流程：联系客服→提交退货申请→审核通过→寄回商品→退款处理。', '退货,退款,政策', 'all', 10, 1),
+('产品', '产品保修说明', '本产品提供一年质保服务。保修范围：产品质量问题、制造缺陷。不保修范围：人为损坏、使用不当。保修流程：联系客服→提供购买凭证→寄回检测→免费维修或更换。', '保修,质保,维修', 'all', 9, 1),
+('服务', '订单查询方式', '您可以通过以下方式查询订单：1)提供订单号进行查询 2)提供手机号查询 3)提供用户名查询。查询内容包括订单状态、物流信息、付款状态等。', '订单,查询,物流', 'all', 8, 1),
+('服务', '支付方式说明', '我们支持多种支付方式：1)微信支付 2)支付宝 3)银行卡支付 4)货到付款。在线支付支持24小时到账，货到付款需要支付现金。', '支付,付款,方式', 'all', 7, 1),
+('售后', '投诉处理流程', '如有投诉，请提供：1)订单号或产品编号 2)问题描述 3)相关凭证(照片/视频)。我们会在24小时内响应，3个工作日内给出处理结果。', '投诉,建议,反馈', 'all', 6, 1);
+
+-- 插入示例产品数据
+INSERT INTO products (product_code, name, category, description, price, stock_quantity, status) VALUES
+('PRE-001', '经典预制红烧肉', '预制菜', '采用优质五花肉，传统工艺制作，加热即可食用。保质期90天。', 39.90, 500, 'active'),
+('PRE-002', '健康轻食沙拉', '预制菜', '新鲜蔬菜搭配低脂蛋白质，健康营养。保质期7天。', 28.50, 300, 'active'),
+('APP-001', '智能物流追踪器', '物流设备', '实时定位，轨迹记录，异常报警。适用于物流行业。', 299.00, 200, 'active'),
+('ELE-001', '智能空气净化器', '家电', 'HEPA过滤，静音运行，智能控制。适用面积50-80㎡。', 899.00, 150, 'active'),
+('MEC-001', '精密数控机床', '机械制造', '高精度加工，稳定可靠，适用于精密零件加工。', 85000.00, 10, 'active');
+
+-- 插入示例订单数据
+INSERT INTO orders (order_no, user_id, product_id, product_name, quantity, unit_price, total_amount, order_status, payment_status, shipping_address, shipping_phone, shipping_name) VALUES
+('ORD20250115001', 2, 1, '经典预制红烧肉', 2, 39.90, 79.80, 'delivered', 'paid', '北京市朝阳区xxx路xxx号', '13800138000', '张三'),
+('ORD20250116001', 2, 2, '健康轻食沙拉', 5, 28.50, 142.50, 'shipped', 'paid', '北京市海淀区xxx路xxx号', '13900139000', '李四'),
+('ORD20250117001', 2, 4, '智能空气净化器', 1, 899.00, 899.00, 'pending', 'unpaid', '北京市西城区xxx路xxx号', '13700137000', '王五');
+
+-- 插入示例售后工单
+INSERT INTO support_tickets (ticket_no, user_id, order_id, ticket_type, title, description, priority, status) VALUES
+('TKT20250115001', 2, 1, 'complaint', '产品包装破损', '收到的产品包装有破损，请处理。', 'high', 'open'),
+('TKT20250116001', 2, 2, 'consultation', '产品配送时间咨询', '询问配送时间大概需要多久。', 'low', 'resolved');
+
+-- ============================================
+-- 创建视图 - 便于查询
+-- ============================================
+
+-- 订单详情视图
+CREATE OR REPLACE VIEW v_order_details AS
+SELECT 
+    o.id, o.order_no, o.user_id, u.username, u.nickname,
+    o.product_id, p.product_code, p.name as product_name,
+    o.quantity, o.unit_price, o.total_amount,
+    o.order_status, o.payment_status,
+    o.shipping_address, o.shipping_phone, o.shipping_name,
+    o.tracking_number, o.order_time, o.payment_time, o.shipping_time, o.delivery_time
+FROM orders o
+LEFT JOIN users u ON o.user_id = u.id
+LEFT JOIN products p ON o.product_id = p.id;
+
+-- 工单详情视图
+CREATE OR REPLACE VIEW v_ticket_details AS
+SELECT 
+    t.id, t.ticket_no, t.user_id, u.username, u.nickname,
+    t.order_id, o.order_no,
+    t.ticket_type, t.title, t.description,
+    t.priority, t.status, t.resolution,
+    t.created_at, t.updated_at, t.resolved_at
+FROM support_tickets t
+LEFT JOIN users u ON t.user_id = u.id
+LEFT JOIN orders o ON t.order_id = o.id;
+
+-- 对话统计视图
+CREATE OR REPLACE VIEW v_chat_statistics AS
+SELECT 
+    DATE(created_at) as chat_date,
+    user_id,
+    COUNT(*) as message_count,
+    COUNT(DISTINCT session_id) as session_count,
+    SUM(CASE WHEN message_type = 'user' THEN 1 ELSE 0 END) as user_messages,
+    SUM(CASE WHEN message_type = 'assistant' THEN 1 ELSE 0 END) as assistant_messages
+FROM chat_history
+GROUP BY DATE(created_at), user_id;
+
+-- ============================================
+-- 创建存储过程 - 常用业务逻辑
+-- ============================================
+
+DELIMITER //
+
+-- 生成订单编号
+CREATE PROCEDURE generate_order_no(OUT order_no VARCHAR(50))
+BEGIN
+    DECLARE date_part VARCHAR(8);
+    DECLARE seq_part INT;
+    SET date_part = DATE_FORMAT(NOW(), '%Y%m%d');
+    
+    SELECT COALESCE(MAX(CAST(SUBSTRING(order_no, 10) AS UNSIGNED)), 0) + 1 INTO seq_part
+    FROM orders
+    WHERE order_no LIKE CONCAT('ORD', date_part, '%');
+    
+    SET order_no = CONCAT('ORD', date_part, LPAD(seq_part, 5, '0'));
+END //
+
+-- 生成工单编号
+CREATE PROCEDURE generate_ticket_no(OUT ticket_no VARCHAR(50))
+BEGIN
+    DECLARE date_part VARCHAR(8);
+    DECLARE seq_part INT;
+    SET date_part = DATE_FORMAT(NOW(), '%Y%m%d');
+    
+    SELECT COALESCE(MAX(CAST(SUBSTRING(ticket_no, 10) AS UNSIGNED)), 0) + 1 INTO seq_part
+    FROM support_tickets
+    WHERE ticket_no LIKE CONCAT('TKT', date_part, '%');
+    
+    SET ticket_no = CONCAT('TKT', date_part, LPAD(seq_part, 5, '0'));
+END //
+
+-- 知识库检索（简单关键词匹配）
+CREATE PROCEDURE search_knowledge(
+    IN search_keywords VARCHAR(500),
+    IN search_category VARCHAR(50),
+    IN limit_count INT
+)
+BEGIN
+    IF search_category IS NOT NULL AND search_category != '' THEN
+        SELECT * FROM knowledge_base
+        WHERE category = search_category
+        AND (keywords LIKE CONCAT('%', search_keywords, '%') 
+             OR title LIKE CONCAT('%', search_keywords, '%')
+             OR content LIKE CONCAT('%', search_keywords, '%'))
+        AND status = 'active'
+        ORDER BY priority DESC, view_count DESC
+        LIMIT limit_count;
+    ELSE
+        SELECT * FROM knowledge_base
+        WHERE keywords LIKE CONCAT('%', search_keywords, '%') 
+             OR title LIKE CONCAT('%', search_keywords, '%')
+             OR content LIKE CONCAT('%', search_keywords, '%')
+        AND status = 'active'
+        ORDER BY priority DESC, view_count DESC
+        LIMIT limit_count;
+    END IF;
+END //
+
+DELIMITER ;
+
+-- ============================================
+-- 数据库初始化完成
+-- ============================================
+SELECT 'Database initialization completed successfully!' as message;
+SELECT ai_customer_service as database_name;

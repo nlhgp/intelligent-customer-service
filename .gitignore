@@ -1,0 +1,121 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environment
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.venv/
+
+# PyCharm
+.idea/
+*.iml
+*.iws
+.idea_modules/
+
+# VSCode
+.vscode/
+*.code-workspace
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# 环境变量和配置文件（包含敏感信息）
+.env
+.env.local
+.env.*.local
+config.local.py
+
+# 数据库文件
+*.db
+*.sqlite
+*.sqlite3
+*.sql.gz
+
+# 日志文件
+logs/
+*.log
+*.log.*
+
+# ChromaDB数据
+server/data/chroma/
+server/chroma/
+chroma/
+*.bin
+*.idx
+
+# Qt/Qt Creator
+*.user
+*.pro.user
+*.autosave
+*.autosave.*
+
+# Qt编译输出
+build/
+*.o
+*.obj
+*.exe
+*.dll
+*.dylib
+*.a
+*.lib
+
+# Qt资源编译
+qrc_*.cpp
+ui_*.h
+moc_*.cpp
+moc_*.h
+
+# 临时文件
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 备份文件
+*.bak
+*.backup
+*.old
+
+# 缓存
+.cache/
+.pytest_cache/
+.coverage
+htmlcov/
+*.cover
+.hypothesis/
+
+# 其他
+*.pid
+*.seed
+*.pid.lock
+.npm
+.eslintcache
